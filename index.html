@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>AI Money Lab</title>
+  <style>
+    :root{font-family:Inter,system-ui,sans-serif;color-scheme:dark}
+    *{box-sizing:border-box}body{margin:0;background:#07090d;color:#f4f6f8}
+    button{font:inherit}.wrap{max-width:1280px;margin:auto;padding:28px 18px 60px}
+    .top,.row{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}
+    h1{font-size:38px;margin:4px 0}h2{margin:0;font-size:21px}
+    p{color:#b8c0cb;line-height:1.5}.muted{color:#7f8999}
+    .eyebrow,.label{font-size:10px;text-transform:uppercase;letter-spacing:.1em;color:#7f8999}
+    .notice,.panel,.card,.venture{background:#0f141b;border:1px solid #222a35;border-radius:18px}
+    .notice,.panel{padding:16px;margin:14px 0}.summary{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin:16px 0}
+    .stat{background:#0f141b;border:1px solid #222a35;border-radius:16px;padding:14px}
+    .stat strong{display:block;font-size:24px;margin-top:6px}.agents,.ventures{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+    .card,.venture{padding:18px}.pill{font-size:11px;border-radius:999px;padding:5px 8px;background:#19222e;color:#aeb8c7;display:inline-block}
+    .ok{background:#10351f;color:#8be3ad}.paused{background:#3b2d12;color:#efce77}.stage{background:#142842;color:#8bbcf1}
+    .metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0}
+    .metric{background:#0a0e13;border:1px solid #1d2530;border-radius:12px;padding:10px}.metric strong{display:block;margin-top:4px}
+    .item{padding:11px 0;border-top:1px solid #222a35}.item:first-child{border-top:0}
+    .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+    button{border:1px solid #2d3949;background:#18212d;color:white;border-radius:10px;padding:9px 12px;cursor:pointer}
+    .primary{background:#f2f4f7;color:#080b10;border-color:#f2f4f7;font-weight:700}.danger{background:#351619;border-color:#59252b}
+    .milestones{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.ms{font-size:12px;padding:7px 9px;border:1px solid #293341;border-radius:10px}
+    .done{background:#123522;border-color:#1f5a35}.lead{display:grid;grid-template-columns:60px 1fr 100px;gap:10px}.fit{font-weight:800;font-size:20px}
+    dialog{width:min(900px,94vw);background:#0e131a;color:white;border:1px solid #2a3542;border-radius:16px;padding:20px}
+    pre{white-space:pre-wrap;overflow-wrap:anywhere}.err{color:#ff9a9a}
+    @media(max-width:900px){.summary{grid-template-columns:repeat(2,1fr)}.agents,.ventures{grid-template-columns:1fr}}
+    @media(max-width:560px){.summary{grid-template-columns:1fr}.top{display:block}.metrics{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+<main class="wrap">
+  <div class="top"><div><div class="eyebrow">Autonomous digital venture lab</div><h1>AI Money Lab</h1></div><div class="muted">Dashboard v2 · zero-spend</div></div>
+  <div id="notice" class="notice">Laden…</div>
+  <div id="app"></div>
+</main>
+<dialog id="modal"><div class="row"><h2 id="mt"></h2><button onclick="modal.close()">Sluiten</button></div><pre id="mb"></pre></dialog>
+<script>
+const API='https://ilqsckktvkigepejaenx.supabase.co/functions/v1/dashboard-api';
+const modal=document.getElementById('modal');
+let token=sessionStorage.getItem('aimoney_token')||'';
+const q=new URLSearchParams(location.search);
+if(q.get('token')){token=q.get('token');sessionStorage.setItem('aimoney_token',token);history.replaceState({},'',location.pathname)}
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]));
+const money=n=>'€'+Number(n||0).toFixed(2);
+const details=(o,t)=>{document.getElementById('mt').textContent=t;document.getElementById('mb').textContent=JSON.stringify(o,null,2);modal.showModal()}
+async function api(method='GET',body){if(!token)throw Error('Geen dashboard-token');const r=await fetch(API,{method,headers:{'Content-Type':'application/json','x-dashboard-token':token},body:body?JSON.stringify(body):undefined,cache:'no-store'});const x=await r.json().catch(()=>({}));if(!r.ok)throw Error(x.error||('API '+r.status));return x}
+async function action(body,btn){btn.disabled=true;try{await api('POST',body);await load()}catch(e){alert(e.message)}finally{btn.disabled=false}}
+function agent(a){
+  const r=a.latest_run||{},w=a.wallet||{},out=r.output||{};
+  let rec=out.recommended_opportunity||out.summary||'Nog geen aanbeveling';if(typeof rec==='object')rec=rec.name||JSON.stringify(rec);
+  const encoded=encodeURIComponent(JSON.stringify(out));
+  return `<section class="card">
+    <div class="row"><div><span class="pill">${esc(a.role)}</span><h2>${esc(a.name)}</h2></div><span class="pill ${a.run_enabled?'ok':'paused'}">${a.run_enabled?'ACTIEF':'PAUZE'}</span></div>
+    <p class="muted">${esc(a.venture_stage||'')}</p>
+    <div class="metrics"><div class="metric"><span class="label">Wallet</span><strong>${money(w.cash_balance)}</strong></div><div class="metric"><span class="label">AI daglimiet</span><strong>${money(a.daily_api_budget_eur)}</strong></div><div class="metric"><span class="label">Tokens</span><strong>${Number(r.input_tokens||0)+Number(r.output_tokens||0)}</strong></div></div>
+    <div class="item"><span class="label">Laatste doel</span><p>${esc(r.objective||'—')}</p></div>
+    <div class="item"><span class="label">Richting</span><p>${esc(rec)}</p></div>
+    <div class="actions"><button class="primary" onclick="action({action:'run',slug:'${esc(a.slug)}'},this)">Nu draaien</button><button onclick="action({action:'toggle',id:'${esc(a.id)}'},this)">${a.run_enabled?'Pauzeren':'Starten'}</button><button onclick="details(JSON.parse(decodeURIComponent('${encoded}')),'${esc(a.name)} output')">Output</button></div>
+  </section>`
+}
+function venture(v,d){
+ const ms=d.milestones.filter(x=>x.venture_id===v.id), ex=d.experiments.filter(x=>x.venture_id===v.id), leads=d.leads.filter(x=>x.venture_id===v.id);
+ return `<section class="venture"><div class="row"><div><span class="pill stage">${esc(v.stage)}</span><h2>${esc(v.name)}</h2></div><strong>${v.score??'—'}</strong></div><p>${esc(v.thesis||'')}</p>
+ <div class="metrics"><div class="metric"><span class="label">Type</span><strong>${esc(v.kind)}</strong></div><div class="metric"><span class="label">Prijs</span><strong>${money(v.price_eur)}</strong></div><div class="metric"><span class="label">Leads</span><strong>${leads.length}</strong></div></div>
+ <div class="label">Milestones</div><div class="milestones">${ms.map(m=>`<span class="ms ${m.status==='completed'?'done':''}">${esc(m.title)}</span>`).join('')}</div>
+ <div>${ex.map(e=>`<div class="item"><span class="label">${esc(e.experiment_type)} · ${e.free_only?'gratis':'betaald'}</span><p>${esc(e.hypothesis)}</p><small class="muted">Succes: ${esc(e.success_metric)}</small></div>`).join('')}</div></section>`
+}
+function render(d){
+ const active=d.agents.filter(a=>a.run_enabled).length,totalCapital=d.agents.filter(a=>a.role==='worker').reduce((s,a)=>s+Number(a.wallet?.cash_balance||0),0),apiCost=d.runs.reduce((s,r)=>s+Number(r.estimated_api_cost||0),0);
+ document.getElementById('notice').innerHTML='<b>Zero-spend guardrail actief.</b> Echt geld uitgeven staat uit; extern publiceren vereist approval.';
+ document.getElementById('app').innerHTML=`
+ <div class="summary"><div class="stat"><span class="label">Actieve agents</span><strong>${active}</strong></div><div class="stat"><span class="label">Ventures</span><strong>${d.ventures.length}</strong></div><div class="stat"><span class="label">Virtueel kapitaal</span><strong>${money(totalCapital)}</strong></div><div class="stat"><span class="label">Lead candidates</span><strong>${d.leads.length}</strong></div><div class="stat"><span class="label">AI-kosten</span><strong>${money(apiCost)}</strong></div></div>
+ <div class="panel"><div class="eyebrow">Team</div><h2>Agents</h2></div><div class="agents">${d.agents.map(agent).join('')}</div>
+ <div class="panel"><div class="eyebrow">Portfolio</div><h2>Ventures & milestones</h2></div><div class="ventures">${d.ventures.map(v=>venture(v,d)).join('')}</div>
+ <div class="panel"><div class="eyebrow">Validation</div><h2>Lead candidates</h2>${d.leads.slice(0,20).map(l=>`<div class="item lead"><div class="fit">${l.fit_score??'—'}</div><div><b>${esc(l.company_or_handle||'Onbekend')}</b><div class="muted">${esc(l.reason||'')}</div></div><div>${esc(l.contact_status)}</div></div>`).join('')||'<p class="muted">Nog geen leads.</p>'}</div>
+ <div class="panel"><div class="eyebrow">Manager</div><h2>Besluiten</h2>${d.decisions.map(x=>`<div class="item"><b>${esc(x.decision)}</b><p>${esc(x.reasoning)}</p></div>`).join('')||'<p class="muted">Nog geen besluiten.</p>'}</div>
+ <div class="panel"><div class="eyebrow">Approvals</div><h2>Goedkeuring nodig</h2>${d.approvals.filter(a=>a.status==='pending').map(a=>`<div class="item"><b>${esc(a.action_type)} · ${money(a.amount)}</b><p>${esc(a.description)}</p><div class="actions"><button class="primary" onclick="action({action:'approval',id:'${a.id}',decision:'approve'},this)">Approve</button><button class="danger" onclick="action({action:'approval',id:'${a.id}',decision:'reject'},this)">Reject</button></div></div>`).join('')||'<p class="muted">Geen openstaande approvals.</p>'}</div>`;
+}
+async function load(){try{render(await api())}catch(e){document.getElementById('notice').innerHTML='<span class="err">'+esc(e.message)+'</span><br><span class="muted">Open de pagina met ?token=JOUW_DASHBOARD_TOKEN</span>'}}
+load();setInterval(load,60000);
+</script>
+</body></html>
